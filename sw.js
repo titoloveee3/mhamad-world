@@ -1,2 +1,5 @@
-// lets phones install the game; everything still comes fresh from the site
-self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(self.clients.claim())); self.addEventListener('fetch', () => {});
+// The game always comes fresh from the site; the last copy is kept only for when there is no internet.
+const KEEP = 'mw-last'; self.addEventListener('install', () => self.skipWaiting());
+// phones which still show an older game are turned over to the new one, once
+self.addEventListener('activate', e => e.waitUntil((async () => { await self.clients.claim(); if (await caches.has(KEEP)) return; await caches.open(KEEP); for (const c of await self.clients.matchAll({ type: 'window' })) { const u = new URL(c.url); if (/\/(index\.html)?$/.test(u.pathname)) c.navigate(c.url).catch(() => {}) /* never waited for: the page itself waits for this step to end */; } })()));
+self.addEventListener('fetch', e => { const u = new URL(e.request.url); if (e.request.mode !== 'navigate' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return; const key = u.origin + u.pathname; e.respondWith((async () => { try { const r = await fetch(u.href, { cache: 'no-store', credentials: 'same-origin' }); if (r.ok) { const c = r.clone(); e.waitUntil(caches.open(KEEP).then(k => k.put(key, c)).catch(() => {})); } return r; } catch (x) { return await caches.match(key) || Response.error(); } })()); });
